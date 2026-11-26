@@ -7,6 +7,11 @@ on:
 
   pull_request:
 
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
 
   build-and-check:
@@ -16,35 +21,46 @@ jobs:
     steps:
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            clang llvm gcc make \
-            libbpf-dev linux-libc-dev \
-            shellcheck python3
+            clang \
+            llvm \
+            gcc \
+            make \
+            libbpf-dev \
+            linux-libc-dev \
+            shellcheck \
+            python3
 
       - name: Compile XDP firewall
-        run: make build
+        run: make build CLANG=/usr/bin/clang
 
       - name: Inspect BPF object
         run: llvm-objdump -h xdp/firewall.bpf.o
 
-      - name: Validate Bash scripts
+      - name: Validate Bash syntax
+        shell: bash
         run: |
           find lab tests benchmarks \
-            -name '*.sh' \
-            -exec bash -n {} \;
+            -name '*.sh' -print0 |
+            xargs -0 -r -n 1 bash -n
 
       - name: Run ShellCheck
+        shell: bash
         run: |
           find lab tests benchmarks \
-            -name '*.sh' \
-            -exec shellcheck {} +
+            -name '*.sh' -print0 |
+            xargs -0 -r shellcheck
 
       - name: Validate Python syntax
         run: |
-          python3 -m compileall \
-            tests benchmarks userspace
+          python3 -m compileall -q tests benchmarks
+
+          if [ -d userspace ]; then
+            python3 -m compileall -q userspace
+          fi
+

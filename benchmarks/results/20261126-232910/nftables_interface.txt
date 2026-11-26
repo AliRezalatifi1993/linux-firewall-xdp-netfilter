@@ -1,0 +1,4 @@
+14: veth-s@if15: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 xdpgeneric qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 52:83:10:77:5a:5d brd ff:ff:ff:ff:ff:ff link-netns fw-client promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535 
+    veth addrgenmode eui64 numtxqueues 128 numrxqueues 128 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+    prog/xdp id 929 name xdp_firewall tag 1b7c6a12c4f55e8e jited load_time 6201296345912 created_by_uid 0 btf_id 195 

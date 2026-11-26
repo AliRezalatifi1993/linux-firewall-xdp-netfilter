@@ -1,5 +1,8 @@
-
 #!/usr/bin/env bash
+
+# Benchmark results are intentionally written as the invoking user.
+# shellcheck disable=SC2024
+
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
