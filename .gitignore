@@ -1,0 +1,22 @@
+# Compiled files
+*.o
+*.pyc
+__pycache__/
+
+# Python environments
+.venv/
+venv/
+
+# Credentials
+.env
+.env.*
+*.pem
+*.key
+
+# Editors
+.vscode/
+.idea/
+
+# Temporary files
+*.log
+*.tmp

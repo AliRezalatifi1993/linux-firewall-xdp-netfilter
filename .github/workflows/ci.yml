@@ -1,0 +1,50 @@
+
+name: Linux Firewall CI
+
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+
+jobs:
+
+  build-and-check:
+
+    runs-on: ubuntu-24.04
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang llvm gcc make \
+            libbpf-dev linux-libc-dev \
+            shellcheck python3
+
+      - name: Compile XDP firewall
+        run: make build
+
+      - name: Inspect BPF object
+        run: llvm-objdump -h xdp/firewall.bpf.o
+
+      - name: Validate Bash scripts
+        run: |
+          find lab tests benchmarks \
+            -name '*.sh' \
+            -exec bash -n {} \;
+
+      - name: Run ShellCheck
+        run: |
+          find lab tests benchmarks \
+            -name '*.sh' \
+            -exec shellcheck {} +
+
+      - name: Validate Python syntax
+        run: |
+          python3 -m compileall \
+            tests benchmarks userspace

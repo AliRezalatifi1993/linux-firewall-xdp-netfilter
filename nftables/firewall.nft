@@ -1,0 +1,9 @@
+table ip firewall_lab {
+    chain input {
+        type filter hook input priority 0;
+        policy accept;
+
+        tcp dport 8081 counter drop
+        udp dport 9000 counter drop
+    }
+}
