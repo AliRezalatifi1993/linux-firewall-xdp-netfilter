@@ -2,7 +2,7 @@
 
 **Project:** Linux Firewall — XDP vs iptables vs nftables  
 **Author:** [AliRezalatifi1993](https://github.com/AliRezalatifi1993)  
-**Report status:** Experimental report — measured results pending entry
+**Report status:** Experimental report — results measured on 17 December 2026
 
 ## 1. Introduction
 
@@ -81,28 +81,29 @@ The Bash scripts manage namespace setup, cleanup and firewall switching. Python 
 
 ### 5.1 Environment
 
-Record the actual configuration rather than substituting recommended specifications.
+Recorded from the files in `benchmarks/results/allowed-traffic/` and `benchmarks/results/xdp-native/`.
 
 | Parameter | Actual configuration |
 |---|---|
-| Operating system / kernel | TBD — `cat /etc/os-release`, `uname -r` |
-| Hypervisor / VM | TBD |
-| vCPUs and RAM | TBD — `lscpu`, `free -h` |
-| iptables backend and version | TBD — selected binary `--version` |
-| nftables version | TBD — `nft --version` |
-| Clang / LLVM version | TBD — `clang --version` |
-| iperf3 version | TBD — `iperf3 --version` |
-| XDP attachment mode(s) | TBD — `ip -n fw-server -details link show veth-s` |
-| Interface offloads | TBD — `sudo ip netns exec fw-server ethtool -k veth-s` |
-| BPF JIT status | TBD — kernel feature probe / available sysctl |
+| Operating system / kernel | Ubuntu, Linux 7.0.0-44-generic (x86_64) |
+| Hypervisor / VM | VMware virtual machine |
+| vCPUs and RAM | 4 vCPUs (host CPU AMD Ryzen 5 4500U), 3.3 GiB RAM |
+| iptables backend and version | iptables v1.8.11 (legacy backend) |
+| nftables version | nftables v1.1.6 |
+| Clang / LLVM version | Ubuntu package version (not recorded in this run) |
+| iperf3 version | iperf 3.20 |
+| XDP attachment mode(s) | Generic (`xdpgeneric`) and native (`xdp`) on `veth-s`, each verified with `ip -details link show` |
+| Interface offloads | Default veth settings (GSO/GRO enabled, max size 65,536 bytes); not changed between runs |
+| BPF JIT status | Enabled — the attached program is reported as `jited` |
 
 ### 5.2 Experiment configurations
 
 1. Baseline: no project firewall.
-2. iptables using the explicitly recorded backend.
+2. iptables (legacy backend).
 3. nftables input-hook filtering.
 4. Generic XDP.
-5. Native XDP, only if attachment succeeds and the mode is verified.
+5. Native XDP on veth (attachment verified; measured in a separate run with the same settings).
+6. SYN flood against blocked TCP port 8081, for all five configurations (Section 7.3).
 
 ### 5.3 Workload and repetitions
 
@@ -111,11 +112,12 @@ The current `benchmarks/benchmark.sh` runs five trials per configuration. Each t
 - TCP throughput: iperf3, 15 seconds, default server port 5201.
 - UDP packet loss: iperf3, 15 seconds, 100 Mbit/s offered rate, 512-byte UDP payload, default server port 5201.
 - ICMP round-trip time: 30 pings, 0.1-second interval.
-- Two-second pauses between workloads.
+- A 3-second warm-up before each configuration and two-second pauses between workloads.
+- The script fails a run if iperf3 reports an error or no bitrate, so failed runs cannot enter the averages.
 
 Port 5201 is permitted by the common policy. These measurements therefore evaluate allowed-traffic behavior, not maximum packet-drop capacity. The 100 Mbit/s UDP target is a fixed offered load, not a measurement of maximum UDP throughput.
 
-The initial script executes configurations in a fixed order. For stronger reproducibility, repeat with interleaved or randomized configurations, identical warm-up periods, stable VM resources and controlled background workload. Record offload settings and use the same settings throughout each comparison.
+The script executes configurations in a fixed order. For stronger reproducibility, repeat with interleaved or randomized configurations, identical warm-up periods, stable VM resources and controlled background workload. Record offload settings and use the same settings throughout each comparison.
 
 ### 5.4 Metrics and analysis
 
@@ -148,13 +150,15 @@ The initial suite contains 25 checks: five baseline checks, five checks per fire
 | UDP 9001 | Allow | Allow | Allow | Allow |
 | ICMP | Allow | Allow | Allow | Allow |
 
-The table above describes **expected**, not recorded, behavior. Enter actual test output below after running the suite.
+Recorded result of `make test`:
 
-- Passed: TBD / 25
-- Failed: TBD
-- Connectivity restored after detachment: TBD
-- Observed rule or packet counters: TBD
-- Test date and Git commit: TBD
+- Passed: 25 / 25
+- Failed: 0
+- Connectivity restored after detachment: yes (all five restore checks passed)
+- Observed rule or packet counters: not recorded
+- Test date and Git commit: 17 December 2026, after commit `c8d9460` (generic XDP detach fix)
+
+The first run of the suite exposed a bug: `ip link set dev veth-s xdp off` did not remove a program attached in generic mode, so the XDP program stayed active after the XDP tests. `reset_firewalls()` in `lab/firewall.sh` now detaches with `xdpgeneric off` and `xdpdrv off`.
 
 ## 7. Performance results
 
@@ -165,41 +169,63 @@ make benchmark
 make plot
 ```
 
-To include native XDP after compatibility has been verified:
+Native XDP was measured in a separate run:
 
 ```bash
-INCLUDE_NATIVE=1 make benchmark
+MODES="xdp-native" make benchmark
 make plot
+python3 benchmarks/plot_combined.py   # combined summary and charts for all five configurations
 ```
 
-Use the actual values in `benchmarks/results/<run-id>/summary.csv` to populate the following table. No benchmark measurements have been supplied to this report.
+Values below come from `benchmarks/results/combined/summary.csv` (5 runs × 15 s per configuration; mean, with sample standard deviation for TCP).
 
 | Configuration | TCP mean (Gbps) | TCP SD | UDP loss mean (%) | RTT mean (ms) | iperf3 client CPU mean (%) |
 |---|---:|---:|---:|---:|---:|
-| Baseline | TBD | TBD | TBD | TBD | TBD |
-| iptables | TBD | TBD | TBD | TBD | TBD |
-| nftables | TBD | TBD | TBD | TBD | TBD |
-| Generic XDP | TBD | TBD | TBD | TBD | TBD |
-| Native XDP (optional) | TBD | TBD | TBD | TBD | TBD |
+| Baseline | 16.97 | 0.60 | 0.007 | 0.066 | 99.2 |
+| iptables | 17.34 | 0.31 | 0.000 | 0.065 | 99.2 |
+| nftables | 15.41 | 2.74 | 0.001 | 0.073 | 97.8 |
+| Generic XDP | 8.76 | 1.14 | 0.117 | 0.077 | 99.1 |
+| Native XDP | 2.84 | 0.03 | 0.000 | 0.076 | 99.4 |
+
+A second native XDP run (archived in `benchmarks/results/archive/xdp-native-run2/`) measured 2.65 ± 0.17 Gbps, consistent with the result above.
 
 ### 7.1 Figures
 
-After selecting a completed run, add the four generated charts using their actual relative paths. For example, from this document in `docs/`, the throughput chart path is `../benchmarks/results/<run-id>/throughput.png`.
+![TCP throughput](../benchmarks/results/combined/throughput.png)
 
-- `throughput.png` — TCP throughput, mean and standard deviation.
-- `packet-loss.png` — UDP packet loss, mean and standard deviation.
-- `latency.png` — mean RTT across repeated trials.
-- `iperf-cpu.png` — iperf3 client CPU utilization.
+![UDP packet loss](../benchmarks/results/combined/packet-loss.png)
 
-### 7.2 Interpretation (complete after measurement)
+![Latency](../benchmarks/results/combined/latency.png)
 
-- Highest measured TCP throughput: TBD.
-- Relative throughput change from baseline: TBD.
-- Lowest observed RTT: TBD.
-- Packet loss at the fixed UDP offered load: TBD.
-- Run-to-run variability and possible causes: TBD.
+The iperf3 client CPU chart is not shown: it stays at about 99% in every configuration because it measures the sending process, not the firewall.
 
-Do not infer that XDP is universally faster from an allowed-traffic benchmark or from small differences within run-to-run variation.
+### 7.2 Interpretation
+
+- **Highest measured TCP throughput:** iptables, 17.34 Gbps. This is within run-to-run variation of the baseline (16.97 ± 0.60 Gbps), so iptables adds no measurable cost for allowed traffic.
+- **Relative throughput change from baseline:** iptables +2.2%, nftables −9.2%, generic XDP −48.4%, native XDP −83.3%.
+- **Lowest observed RTT:** iptables, 0.065 ms. All RTTs are between 0.065 and 0.077 ms; the differences are close to the run-to-run variation.
+- **Packet loss at 100 Mbit/s UDP:** practically zero for all configurations except generic XDP (mean 0.117%, mostly from a single run).
+- **Run-to-run variability:** nftables showed the largest spread (SD 2.74 Gbps; median 16.65 Gbps), most likely caused by VM scheduling on shared vCPUs rather than by the ruleset. Native XDP was the most stable (SD 0.03 Gbps).
+
+**Why XDP is slower here.** On a veth pair, the kernel passes large GSO packets (up to 64 KB) between namespaces. Generic XDP must linearize each packet before the program runs, and native XDP on veth copies or splits packets into page-sized buffers and loses the GSO batching. Both reduce TCP throughput sharply. This is a property of XDP on virtual interfaces, not of the filtering logic; on a physical NIC with driver support, native XDP runs before any packet buffer is allocated.
+
+### 7.3 SYN flood against a blocked port
+
+`hping3 --flood -S -p 8081` was run from the client namespace for 25 s while `mpstat` recorded VM-wide CPU use for 20 s (raw output: `benchmarks/results/syn-flood/flood_results.txt`).
+
+| Configuration | %softirq | %sys | %usr | %idle |
+|---|---:|---:|---:|---:|
+| Baseline (port reachable) | 17.68 | 8.24 | 2.62 | 71.44 |
+| iptables | 6.28 | 17.50 | 4.31 | 71.91 |
+| nftables | 6.67 | 17.02 | 4.15 | 72.16 |
+| Generic XDP | 4.35 | 18.66 | 4.59 | 72.41 |
+| Native XDP | 4.80 | 18.55 | 4.54 | 72.10 |
+
+![SYN flood softirq CPU](../benchmarks/results/combined/syn-flood-cpu.png)
+
+Dropping the flood in XDP used about 30% less softirq CPU than dropping it in Netfilter (4.35–4.80% versus 6.28–6.67%), because the packets are discarded before they reach the IP stack. Without a firewall, the kernel answers every SYN with a RST, which explains the highest softirq value. Idle CPU stayed at about 72% in all cases, which shows that `hping3` (one sender process) limited the packet rate; the flood did not saturate the VM. This was one 20-second measurement per configuration, so small differences, such as generic versus native XDP, should not be over-interpreted.
+
+Do not infer that XDP is universally faster or slower from these results: they come from a single VM with veth interfaces.
 
 ## 8. Ruleset scalability — planned extension
 
@@ -230,7 +256,7 @@ The measured results should be interpreted against these architectural expectati
 
 ## 11. Conclusion
 
-The project provides a reproducible framework for comparing traditional Linux firewall rules with a programmable XDP/eBPF implementation. The functional test suite defines a common policy, while the benchmark and analysis scripts enable repeatable measurements. Final performance conclusions will be added after recording the actual results and verifying experimental conditions.
+The project provides a reproducible framework for comparing traditional Linux firewall rules with a programmable XDP/eBPF implementation. The functional test suite defines a common policy, while the benchmark and analysis scripts enable repeatable measurements. In this environment, iptables and nftables handled allowed traffic at baseline speed, while XDP reduced TCP throughput on veth (generic 8.76 Gbps, native 2.84 Gbps) because of how veth handles large GSO packets in XDP mode. For blocked traffic under a SYN flood, XDP dropped packets with about 30% less softirq CPU than Netfilter. XDP is therefore most useful as an early drop layer for unwanted traffic, while Netfilter remains the better choice for general policy on virtual interfaces. A repetition on a physical NIC with native XDP driver support is needed to confirm how far these results apply outside a VM.
 
 ## 12. Future work
 
@@ -239,6 +265,8 @@ The project provides a reproducible framework for comparing traditional Linux fi
 - nftables ingress-hook and ruleset scalability experiments.
 - Controlled drop-capacity measurement and more precise kernel CPU profiling.
 - Native XDP on a supported physical NIC, if available.
+- Multi-buffer XDP (`xdp.frags`) to keep GSO packets intact on veth.
+- Repeated SYN-flood measurements with several sender processes to reach CPU saturation.
 - Prometheus/Grafana monitoring and Kubernetes/bpfman integration as separate extensions.
 
 ## References
