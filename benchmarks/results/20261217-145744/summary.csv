@@ -1,0 +1,5 @@
+metric,firewall,samples,mean,median,standard_deviation
+tcp_gbps,xdp-native,5,2.8369686354815795,2.833543805095278,0.03276900270283304
+udp_loss,xdp-native,5,0,0,0.0
+latency_ms,xdp-native,5,0.076,0.074,0.01111305538544643
+iperf_cpu_percent,xdp-native,5,99.40862423022517,99.6982988482828,0.616959877657449
