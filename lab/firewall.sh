@@ -29,7 +29,8 @@ reset_firewalls() {
             nft delete table ip firewall_lab
     fi
 
-    sudo ip -n "$NS" link set dev "$DEV" xdp off
+    sudo ip -n "$NS" link set dev "$DEV" xdpgeneric off 2>/dev/null || true
+    sudo ip -n "$NS" link set dev "$DEV" xdpdrv off 2>/dev/null || true
 }
 
 echo "[+] Resetting previous firewall"
