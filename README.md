@@ -79,11 +79,12 @@ make benchmark                          # none, iptables, nftables, xdp
 MODES="xdp-native" make benchmark       # one or more selected modes
 DURATION=3 REPEAT=1 make benchmark      # quick check
 make plot                               # summary.csv + charts for the newest run
+python3 benchmarks/plot_combined.py     # combined summary + charts for the published results
 ```
 
 ## Results
 
-Environment: Ubuntu VM, Linux 7.0 kernel, veth pair between two namespaces, iperf3 3.20. 5 runs × 15 s per configuration after a 3 s warm-up. Raw data, kernel, CPU and tool versions are in [`benchmarks/results/`](benchmarks/results/).
+Environment: Ubuntu VM, Linux 7.0 kernel, veth pair between two namespaces, iperf3 3.20. 5 runs × 15 s per configuration after a 3 s warm-up. Raw data, kernel, CPU and tool versions are in [`benchmarks/results/`](benchmarks/results/) (see its README for what each folder contains).
 
 ### 1. Allowed traffic (iperf3 on port 5201, allowed by every firewall)
 
@@ -95,7 +96,15 @@ Environment: Ubuntu VM, Linux 7.0 kernel, veth pair between two namespaces, iper
 | XDP generic | 8.76 ± 1.14 | 0.117 | 0.077 |
 | XDP native | 2.84 ± 0.03 | 0.000 | 0.076 |
 
-![TCP throughput](benchmarks/results/20261217-143406/throughput.png)
+![TCP throughput](benchmarks/results/combined/throughput.png)
+
+<details>
+<summary>UDP loss and latency charts</summary>
+
+![UDP packet loss](benchmarks/results/combined/packet-loss.png)
+![Latency](benchmarks/results/combined/latency.png)
+
+</details>
 
 - **iptables and nftables** add no measurable overhead for allowed traffic; the differences are within run-to-run variation (one slow nftables run explains its larger deviation).
 - **Generic XDP roughly halves bulk TCP throughput on veth.** In generic mode the kernel must make large GSO/GRO packets (up to 64 KB) linear before the XDP program can read them, which adds copying for every packet, even packets that are passed.
@@ -104,7 +113,9 @@ Environment: Ubuntu VM, Linux 7.0 kernel, veth pair between two namespaces, iper
 
 ### 2. Dropped traffic (SYN flood to blocked TCP port 8081)
 
-`hping3 --flood -S -p 8081` from the client namespace for 25 s; CPU measured with `mpstat` over 20 s ([raw output](benchmarks/results/flood-20261217/flood_results.txt)).
+`hping3 --flood -S -p 8081` from the client namespace for 25 s; CPU measured with `mpstat` over 20 s ([raw output](benchmarks/results/syn-flood/flood_results.txt)).
+
+![SYN flood softirq CPU](benchmarks/results/combined/syn-flood-cpu.png)
 
 | Firewall | %soft (packet processing) | %sys | %idle |
 |---|---|---|---|
